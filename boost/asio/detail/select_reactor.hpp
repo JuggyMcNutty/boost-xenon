@@ -26,6 +26,8 @@
 #include <cstddef>
 #include <boost/asio/detail/fd_set_adapter.hpp>
 #if defined(BOOST_ASIO_XSDK)
+# include <algorithm>
+# include <chrono>
 # include <vector>
 #endif
 #include <boost/asio/detail/limits.hpp>

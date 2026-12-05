@@ -357,6 +357,12 @@ void select_reactor::do_remove_timer_queue(timer_queue_base& queue)
 }
 
 #if defined(BOOST_ASIO_XSDK)
+// The most descriptors one poll call takes: XAM's select's fd_set holds 64
+// sockets. The host build of this reactor defaults to the same, so tests cover
+// the chunking.
+# if !defined(BOOST_ASIO_XSDK_POLL_MAX)
+#  define BOOST_ASIO_XSDK_POLL_MAX 64
+# endif
 // Waits on the three sets with one poll (xsdk's select only takes descriptors
 // under 64). Returns the number of (descriptor, set) pairs found ready, as
 // select would, and marks them in the sets.
@@ -387,8 +393,53 @@ int select_reactor::poll_sets(timeval* tv)
   }
   const int msec = tv
     ? static_cast<int>(tv->tv_sec * 1000 + (tv->tv_usec + 999) / 1000) : -1;
-  const int result = ::poll(fds.empty() ? 0 : &fds[0],
-      static_cast<nfds_t>(fds.size()), msec);
+  int result = 0;
+  const std::size_t max = BOOST_ASIO_XSDK_POLL_MAX;
+  if (fds.size() <= max)
+  {
+    result = ::poll(fds.empty() ? 0 : &fds[0],
+        static_cast<nfds_t>(fds.size()), msec);
+  }
+  else
+  {
+    // XAM's select, under xsdk's poll, takes at most 64 sockets a call. Poll
+    // every chunk without waiting; if none is ready, wait on the first chunk
+    // (which holds the interrupter, so wakeups stay immediate) for a few
+    // milliseconds and look again, until the timeout.
+    const std::chrono::steady_clock::time_point deadline =
+      std::chrono::steady_clock::now() + std::chrono::milliseconds(msec < 0 ? 0 : msec);
+    for (;;)
+    {
+      int total = 0;
+      for (std::size_t off = 0; off < fds.size(); off += max)
+      {
+        const std::size_t n = (std::min)(max, fds.size() - off);
+        const int r = ::poll(&fds[off], static_cast<nfds_t>(n), 0);
+        if (r < 0)
+          return r;
+        total += r;
+      }
+      if (total > 0)
+      {
+        result = total;
+        break;
+      }
+      int wait = 5;
+      if (msec >= 0)
+      {
+        const long long left = std::chrono::duration_cast<std::chrono::milliseconds>(
+            deadline - std::chrono::steady_clock::now()).count();
+        if (left <= 0)
+          return 0;
+        if (left < wait)
+          wait = static_cast<int>(left);
+      }
+      const int r = ::poll(&fds[0], static_cast<nfds_t>(max), wait);
+      if (r < 0)
+        return r;
+      // Ready or not, the next pass collects every chunk's readiness.
+    }
+  }
   if (result <= 0)
     return result;
   int ready = 0;

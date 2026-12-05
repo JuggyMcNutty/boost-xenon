@@ -8,7 +8,10 @@ for [xqbittorrent](https://github.com/JuggyMcNutty/xqbittorrent) (libtorrent). T
 
 - **Reactor:** `select_reactor`, with its descriptor sets kept as lists and waited on with one `poll`
   (`detail/xsdk_fd_set_adapter.hpp`, `select_reactor::poll_sets`). xsdk's `select` only takes descriptors under 64,
-  and its sockets are numbered from 35 to 266; its `poll` takes them all.
+  and its sockets are numbered from 35 to 266. Its `poll` takes any numbers, but XAM's `select` under it takes at
+  most 64 sockets a call, so a wait on more is split into chunks of 64: each is polled without waiting, then the
+  first chunk (holding the interrupter) is waited on for up to 5 ms and all are looked at again
+  (`BOOST_ASIO_XSDK_POLL_MAX`).
 - **Interrupter:** the loopback socket pair (`socket_select_interrupter`), as on Windows, since the console has no
   `pipe` or `eventfd`. XAM refuses to bind 127.0.0.1, so the listener binds 0.0.0.0 and the client connects to
   127.0.0.1, which XAM accepts.
