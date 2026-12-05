@@ -25,6 +25,9 @@
 
 #include <cstddef>
 #include <boost/asio/detail/fd_set_adapter.hpp>
+#if defined(BOOST_ASIO_XSDK)
+# include <vector>
+#endif
 #include <boost/asio/detail/limits.hpp>
 #include <boost/asio/detail/mutex.hpp>
 #include <boost/asio/detail/op_queue.hpp>
@@ -232,6 +235,12 @@ private:
 
   // The file descriptor sets to be passed to the select system call.
   fd_set_adapter fd_sets_[max_select_ops];
+
+#if defined(BOOST_ASIO_XSDK)
+  // Waits on fd_sets_ through poll; see select_reactor.ipp.
+  BOOST_ASIO_DECL int poll_sets(timeval* tv);
+  std::vector<pollfd> poll_fds_;
+#endif // defined(BOOST_ASIO_XSDK)
 
   // The timer queues.
   timer_queue_set timer_queues_;

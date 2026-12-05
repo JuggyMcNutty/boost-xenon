@@ -21,7 +21,8 @@
 
 #if defined(BOOST_ASIO_WINDOWS) \
   || defined(__CYGWIN__) \
-  || defined(__SYMBIAN32__)
+  || defined(__SYMBIAN32__) \
+  || defined(BOOST_ASIO_XSDK)
 
 #include <cstdlib>
 #include <boost/asio/detail/socket_holder.hpp>
@@ -59,7 +60,13 @@ void socket_select_interrupter::open_descriptors()
   std::size_t addr_len = sizeof(addr);
   memset(&addr, 0, sizeof(addr));
   addr.sin_family = AF_INET;
+#if defined(BOOST_ASIO_XSDK)
+  // XAM refuses to bind 127.0.0.1 (WSAEADDRNOTAVAIL), but a listener on
+  // 0.0.0.0 takes connections to 127.0.0.1 (xsdk docs/HARDWARE.md).
+  addr.sin_addr.s_addr = socket_ops::host_to_network_long(INADDR_ANY);
+#else
   addr.sin_addr.s_addr = socket_ops::host_to_network_long(INADDR_LOOPBACK);
+#endif
   addr.sin_port = 0;
   if (socket_ops::bind(acceptor.get(), &addr,
         addr_len, ec) == socket_error_retval)

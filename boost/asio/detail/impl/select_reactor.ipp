@@ -262,8 +262,13 @@ void select_reactor::run(long usec, op_queue<operation>& ops)
 
   // Block on the select call until descriptors become ready.
   boost::system::error_code ec;
+#if defined(BOOST_ASIO_XSDK)
+  (void)max_fd;
+  int retval = poll_sets(tv);
+#else
   int retval = socket_ops::select(static_cast<int>(max_fd + 1),
       fd_sets_[read_op], fd_sets_[write_op], fd_sets_[except_op], tv, ec);
+#endif
 
   // Reset the interrupter.
   if (retval > 0 && fd_sets_[read_op].is_set(interrupter_.read_descriptor()))
@@ -350,6 +355,61 @@ void select_reactor::do_remove_timer_queue(timer_queue_base& queue)
   mutex::scoped_lock lock(mutex_);
   timer_queues_.erase(&queue);
 }
+
+#if defined(BOOST_ASIO_XSDK)
+// Waits on the three sets with one poll (xsdk's select only takes descriptors
+// under 64). Returns the number of (descriptor, set) pairs found ready, as
+// select would, and marks them in the sets.
+int select_reactor::poll_sets(timeval* tv)
+{
+  std::vector<pollfd>& fds = poll_fds_;
+  fds.clear();
+  const short events[max_select_ops] = { POLLIN, POLLOUT, POLLPRI };
+  for (int i = 0; i < max_select_ops; ++i)
+  {
+    fd_sets_[i].clear_ready();
+    const std::vector<socket_type>& wanted = fd_sets_[i].wanted();
+    for (std::size_t j = 0; j < wanted.size(); ++j)
+    {
+      std::size_t k = 0;
+      while (k < fds.size() && fds[k].fd != wanted[j])
+        ++k;
+      if (k == fds.size())
+      {
+        pollfd p;
+        p.fd = wanted[j];
+        p.events = 0;
+        p.revents = 0;
+        fds.push_back(p);
+      }
+      fds[k].events |= events[i];
+    }
+  }
+  const int msec = tv
+    ? static_cast<int>(tv->tv_sec * 1000 + (tv->tv_usec + 999) / 1000) : -1;
+  const int result = ::poll(fds.empty() ? 0 : &fds[0],
+      static_cast<nfds_t>(fds.size()), msec);
+  if (result <= 0)
+    return result;
+  int ready = 0;
+  for (std::size_t k = 0; k < fds.size(); ++k)
+  {
+    const short r = fds[k].revents;
+    if (r == 0)
+      continue;
+    // An error or hang-up completes whatever waits on the descriptor: the
+    // operation itself then finds the error.
+    const bool failed = (r & (POLLERR | POLLHUP | POLLNVAL)) != 0;
+    if ((fds[k].events & POLLIN) && ((r & POLLIN) || failed))
+      fd_sets_[read_op].mark_ready(fds[k].fd), ++ready;
+    if ((fds[k].events & POLLOUT) && ((r & POLLOUT) || failed))
+      fd_sets_[write_op].mark_ready(fds[k].fd), ++ready;
+    if ((fds[k].events & POLLPRI) && ((r & POLLPRI) || failed))
+      fd_sets_[except_op].mark_ready(fds[k].fd), ++ready;
+  }
+  return ready;
+}
+#endif // defined(BOOST_ASIO_XSDK)
 
 timeval* select_reactor::get_timeout(long usec, timeval& tv)
 {

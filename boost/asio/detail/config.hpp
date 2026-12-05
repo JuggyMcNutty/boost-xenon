@@ -814,6 +814,38 @@
 # include <unistd.h>
 #endif // defined(BOOST_ASIO_HAS_UNISTD_H)
 
+// Xbox 360 (xsdk): XAM's IPv4 sockets, waited on through poll; no pipes, signals, local sockets or serial ports.
+// The reactor is select_reactor with a poll back end (BOOST_ASIO_XSDK), woken by a loopback socket pair.
+// BOOST_ASIO_XSDK_REACTOR_ON_HOST builds the same reactor (poll-backed select
+// reactor, loopback-socket interrupter) on Linux, so host tests cover it.
+#if defined(__XSDK__) || defined(BOOST_ASIO_XSDK_REACTOR_ON_HOST)
+# define BOOST_ASIO_XSDK 1
+# if !defined(BOOST_ASIO_DISABLE_EPOLL)
+#  define BOOST_ASIO_DISABLE_EPOLL 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_EVENTFD)
+#  define BOOST_ASIO_DISABLE_EVENTFD 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_SIGNAL)
+#  define BOOST_ASIO_DISABLE_SIGNAL 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_SIGACTION)
+#  define BOOST_ASIO_DISABLE_SIGACTION 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_PIPE)
+#  define BOOST_ASIO_DISABLE_PIPE 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_LOCAL_SOCKETS)
+#  define BOOST_ASIO_DISABLE_LOCAL_SOCKETS 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_SERIAL_PORT)
+#  define BOOST_ASIO_DISABLE_SERIAL_PORT 1
+# endif
+# if !defined(BOOST_ASIO_DISABLE_POSIX_STREAM_DESCRIPTOR)
+#  define BOOST_ASIO_DISABLE_POSIX_STREAM_DESCRIPTOR 1
+# endif
+#endif // defined(__XSDK__)
+
 // Linux: epoll, eventfd, timerfd and io_uring.
 #if defined(__linux__)
 # include <linux/version.h>
