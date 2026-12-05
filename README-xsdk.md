@@ -13,7 +13,7 @@ for [xqbittorrent](https://github.com/JuggyMcNutty/xqbittorrent) (libtorrent). T
   `pipe` or `eventfd`. XAM refuses to bind 127.0.0.1, so the listener binds 0.0.0.0 and the client connects to
   127.0.0.1, which XAM accepts.
 - **Off:** signals (`signal_set` works but never fires; no pipe), `sigaction`, signal blocking, pipes, local sockets,
-  serial ports, POSIX stream descriptors, epoll, eventfd.
+  serial ports, epoll, eventfd.
 
 The POSIX names Asio needs that xsdk hasn't got (`sys/ioctl.h`, `sys/uio.h`, `sys/un.h`, `sendmsg`/`recvmsg`,
 `if_nametoindex`, `getnameinfo`, IPv6 types, …) come from xqbittorrent's `src/compat` (headers on the include path
